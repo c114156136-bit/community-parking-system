@@ -48,7 +48,7 @@
 # date：日期，str，格式 YYYY-MM-DD。
 # 預設 None，代表今天。
 #
-# 回傳格式：dict
+# 回傳格式：dict。
 #
 # 統一回傳欄位：
 # total_spaces：總車位數，int。
