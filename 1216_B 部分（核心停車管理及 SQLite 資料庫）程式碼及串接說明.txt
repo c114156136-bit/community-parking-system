@@ -1,0 +1,10 @@
+程式碼及串接說明：
+parking_manager.py：正式停車管理核心程式
+README.md：函式名稱、資料格式及使用方式
+test_parking.py：功能測試程式
+test_results.txt：測試結果
+requirements.txt：套件需求參考
+
+A 可以依照裡面的資料格式製作正式操作介面
+C 可以使用我提供的停車紀錄及車位資料進行統計分析
+D 則可以使用這份程式進行後續系統整合。

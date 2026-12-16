@@ -1,2 +1,1 @@
-PyQt5==5.15.11
-matplotlib==3.9.2
+PyQt6
