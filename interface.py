@@ -28,15 +28,36 @@ from PyQt6.QtWidgets import (
     QSizePolicy, QAbstractItemView
 )
 
-# B、C 組員功能（依照專案規格的函式名稱）
+
+# ============================================================
+# 組員 B / C 功能串接預留區
+# ------------------------------------------------------------
+# B 請在 parking_manager.py 提供：
+#   vehicle_entry(plate: str, space: str) -> dict
+#   vehicle_exit(plate: str) -> dict
+#   get_parking_spaces() -> dict，例如 {"A01": "occupied", "A02": "empty"}
+#
+# C 請在 analysis.py 提供：
+#   search_records(plate: str | None) -> list[dict]
+#   get_statistics() -> dict，欄位：
+#       occupied_spaces, available_spaces, usage_rate
+#   create_statistics_chart() -> matplotlib.figure.Figure
+#
+# 函式尚未完成時，介面仍可啟動；對應功能會顯示提示。
+# ============================================================
+
 try:
-    from parking_manager import vehicle_entry, vehicle_exit, get_parking_spaces
-except ImportError:
+    from parking_manager import (
+        vehicle_entry, vehicle_exit, get_parking_spaces
+    )
+except (ImportError, AttributeError):
     vehicle_entry = vehicle_exit = get_parking_spaces = None
 
 try:
-    from analysis import search_records, get_statistics, create_statistics_chart
-except ImportError:
+    from analysis import (
+        search_records, get_statistics, create_statistics_chart
+    )
+except (ImportError, AttributeError):
     search_records = get_statistics = create_statistics_chart = None
 
 # ============================================================
@@ -86,9 +107,9 @@ class ParkingMainWindow(QMainWindow):
         self.setWindowTitle(APP_TITLE)
         self.setFixedSize(WINDOW_WIDTH, WINDOW_HEIGHT)
 
-        # 正式資料由組員 B、C 的模組提供
-        self.occupied = {}
-        self.records = []
+        # 示範資料；後續可由組員 B/D 改接資料庫與管理模組
+        self.occupied = dict(DEMO_OCCUPIED)
+        self.records = self._make_demo_records()
         self.records_per_page = 10
         self.current_records_page = 1
         self.filtered_records = list(self.records)
@@ -495,53 +516,59 @@ class ParkingMainWindow(QMainWindow):
         return page
 
     def demo_entry(self):
+        """呼叫 B 的車輛進場函式；B 尚未完成時保留提示。"""
         plate = self.plate_input.text().strip().upper()
         space = self.space_combo.currentText()
 
         if not plate:
             QMessageBox.warning(self, "資料不足", "請先輸入車牌號碼。")
             return
-        if space == "請選擇停車位":
+        if not space or space == "請選擇停車位":
             QMessageBox.warning(self, "資料不足", "請選擇停車位。")
             return
         if vehicle_entry is None:
-            QMessageBox.warning(self, "尚未完成整合",
-                                "parking_manager.py 尚未實作 vehicle_entry()。")
+            QMessageBox.information(
+                self, "等待組員 B",
+                "已預留 vehicle_entry(plate, space)。\n"
+                "請組員 B 在 parking_manager.py 完成此函式後即可串接。"
+            )
             return
         try:
             result = vehicle_entry(plate, space)
-            if result.get("success"):
+            if isinstance(result, dict) and result.get("success"):
                 self.plate_input.clear()
-                self.space_combo.setCurrentIndex(0)
                 self.refresh_all()
                 QMessageBox.information(self, "完成", result.get("message", "進場成功"))
             else:
-                QMessageBox.warning(self, "無法進場", result.get("message", "進場失敗"))
+                message = result.get("message", "進場失敗") if isinstance(result, dict) else str(result)
+                QMessageBox.warning(self, "無法進場", message)
         except Exception as exc:
             QMessageBox.critical(self, "進場錯誤", str(exc))
 
     def demo_exit(self):
+        """呼叫 B 的車輛離場函式；B 尚未完成時保留提示。"""
         plate = self.plate_input.text().strip().upper()
         if not plate:
             QMessageBox.warning(self, "資料不足", "請輸入要離場的車牌號碼。")
             return
         if vehicle_exit is None:
-            QMessageBox.warning(self, "尚未完成整合",
-                                "parking_manager.py 尚未實作 vehicle_exit()。")
+            QMessageBox.information(
+                self, "等待組員 B",
+                "已預留 vehicle_exit(plate)。\n"
+                "請組員 B 在 parking_manager.py 完成此函式後即可串接。"
+            )
             return
         try:
             result = vehicle_exit(plate)
-            if result.get("success"):
+            if isinstance(result, dict) and result.get("success"):
                 self.plate_input.clear()
                 self.refresh_all()
                 QMessageBox.information(self, "完成", result.get("message", "離場成功"))
             else:
-                QMessageBox.warning(self, "無法離場", result.get("message", "離場失敗"))
+                message = result.get("message", "離場失敗") if isinstance(result, dict) else str(result)
+                QMessageBox.warning(self, "無法離場", message)
         except Exception as exc:
             QMessageBox.critical(self, "離場錯誤", str(exc))
-
-        # 停車紀錄查詢：表格與分頁
-    # --------------------------------------------------------
 
     def _build_records_page(self):
         page, layout = self._page_container("停車紀錄查詢")
@@ -600,29 +627,33 @@ class ParkingMainWindow(QMainWindow):
         return page
 
     def search_records(self):
+        """呼叫 C 的查詢函式；資料欄位統一轉成介面使用格式。"""
         keyword = self.search_input.text().strip().upper() or None
         if search_records is None:
-            self.filtered_records = []
+            # 尚未串接 C 時保留原本的示範紀錄，方便 A 展示分頁介面。
+            self.filtered_records = [
+                r for r in self.records
+                if keyword is None or keyword in r["plate"].upper()
+            ]
         else:
             try:
                 rows = search_records(keyword)
-                self.filtered_records = [
-                    {
-                        "id": str(row.get("id", "")),
-                        "plate": row.get("plate_number", ""),
-                        "space": row.get("parking_space", ""),
-                        "entry": row.get("entry_time", ""),
-                        "exit": row.get("exit_time") or "",
-                    }
-                    for row in rows
-                ]
+                self.filtered_records = []
+                for row in rows:
+                    self.filtered_records.append({
+                        "id": str(row.get("id", row.get("record_id", ""))),
+                        "plate": row.get("plate", row.get("plate_number", "")),
+                        "space": row.get("space", row.get("parking_space", "")),
+                        "entry": row.get("entry", row.get("entry_time", "")),
+                        "exit": row.get("exit", row.get("exit_time") or ""),
+                    })
             except Exception as exc:
                 QMessageBox.critical(self, "查詢錯誤", str(exc))
                 self.filtered_records = []
         self.current_records_page = 1
         self._show_records_page()
 
-        def _show_records_page(self):
+    def _show_records_page(self):
         total = len(self.filtered_records)
         total_pages = max(
             1, (total + self.records_per_page - 1) // self.records_per_page
@@ -703,7 +734,7 @@ class ParkingMainWindow(QMainWindow):
         # 保留統一介面元件名稱；目前不連接任何統計邏輯
         self.statistics_button = QPushButton("更新統計")
         self.statistics_button.setObjectName("pageButton")
-        self.statistics_button.setEnabled(create_statistics_chart is not None)
+        self.statistics_button.setEnabled(True)
         self.statistics_button.clicked.connect(self.refresh_all)
 
         layout.addWidget(placeholder, 1)
@@ -717,15 +748,15 @@ class ParkingMainWindow(QMainWindow):
         return round(len(self.occupied) / len(PARKING_SPACES) * 100)
 
     def refresh_all(self):
-        """從 B、C 模組讀取正式資料並更新介面。"""
+        """刷新首頁車位；資料來源由 B 提供，統計由 C 提供。"""
         if get_parking_spaces is not None:
             try:
                 states = get_parking_spaces()
-                self.occupied = {
-                    space: "occupied"
-                    for space, state in states.items()
-                    if state == "occupied"
-                }
+                if isinstance(states, dict):
+                    self.occupied = {
+                        space: state for space, state in states.items()
+                        if str(state).lower() in ("occupied", "使用中", "true", "1")
+                    }
             except Exception as exc:
                 QMessageBox.warning(self, "車位更新失敗", str(exc))
 
@@ -736,20 +767,21 @@ class ParkingMainWindow(QMainWindow):
         if get_statistics is not None:
             try:
                 stats = get_statistics()
-                occupied_count = stats["occupied_spaces"]
-                available_count = stats["available_spaces"]
-                usage_rate = stats["usage_rate"]
+                occupied_count = int(stats.get("occupied_spaces", occupied_count))
+                available_count = int(stats.get("available_spaces", available_count))
+                usage_rate = float(stats.get("usage_rate", usage_rate))
             except Exception as exc:
                 QMessageBox.warning(self, "統計資料讀取失敗", str(exc))
 
         self.occupied_label.setText(f"{occupied_count} 輛")
         self.available_label.setText(f"{available_count} 格")
-        self.usage_label.setText(f"{usage_rate:.2f}%")
+        self.usage_label.setText(f"{usage_rate:.1f}%")
 
         for index, space in enumerate(PARKING_SPACES):
             row, col = divmod(index, 5)
             item = self.parking_table.item(row, col)
-            if space in self.occupied:
+            is_occupied = space in self.occupied
+            if is_occupied:
                 item.setText(f"{space}\\n使用中")
                 item.setBackground(QColor(COLORS["occupied_light"]))
                 item.setForeground(QColor("#963f3f"))
@@ -759,9 +791,7 @@ class ParkingMainWindow(QMainWindow):
                 item.setForeground(QColor("#477a50"))
             item.setData(Qt.ItemDataRole.UserRole, space)
 
-        if hasattr(self, "records_table"):
-            self.search_records()
-
+        # 若 C 已提供圖表函式，才將圖表放進預留區。
         if create_statistics_chart is not None and hasattr(self, "chart_layout"):
             while self.chart_layout.count():
                 child = self.chart_layout.takeAt(0)
@@ -774,7 +804,7 @@ class ParkingMainWindow(QMainWindow):
             except Exception as exc:
                 QMessageBox.warning(self, "圖表載入失敗", str(exc))
 
-        def switch_page(self, index):
+    def switch_page(self, index):
         self.pages.setCurrentIndex(index)
         for i, button in enumerate(self.nav_buttons):
             button.setProperty("selected", i == index)
@@ -790,7 +820,7 @@ class ParkingMainWindow(QMainWindow):
 
 
 # QColor 獨立別名，讓 refresh_all 的狀態色設定清楚易讀
-QtGuiColor = QColor
+from PyQt6.QtGui import QColor as QtGuiColor
 
 
 def create_main_window():
