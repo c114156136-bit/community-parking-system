@@ -1,66 +1,74 @@
-# ========================================
-# B：資料庫管理（database.py）
-# ========================================
+"""組員 B：共同 SQLite 資料庫管理（A01～A20 版本）。
 
-# 一、負責功能
-# 1. 使用 SQLite 建立停車管理資料庫。
-# 2. 建立停車紀錄資料表。
-# 3. 提供其他程式使用的資料庫連線。
-# 4. 資料庫不存在時自動建立。
-# 5. 已有資料庫時保留原本紀錄。
+配合 main 的資料庫規格：data/parking.db，parking_records。
+本模組只使用 Python 標準函式庫。
+"""
+import sqlite3
+from pathlib import Path
 
-# ========================================
-# 二、統一資料庫規格
-# ========================================
-
-# 資料庫位置：data/parking.db
-# 資料表名稱：parking_records
-
-# 欄位名稱及資料型態：
-#
-# id：INTEGER PRIMARY KEY AUTOINCREMENT
-# plate_number：TEXT NOT NULL
-# parking_space：TEXT NOT NULL
-# entry_time：TEXT NOT NULL
-# exit_time：TEXT，預設 NULL
-
-# ========================================
-# 三、統一函式
-# ========================================
-
-# 1. init_database()
-#
-# 功能：初始化資料庫及資料表。
-# 傳入參數：無。
-# 回傳：None。
-#
-# 規則：
-# 資料庫不存在時自動建立。
-# 資料表不存在時自動建立。
-# 已存在的資料不得刪除或覆蓋。
+# 與目前 config.py 相同
+DATABASE_PATH = Path(__file__).resolve().parent / "data" / "parking.db"
+SPACE_IDS = tuple(f"A{i:02d}" for i in range(1, 21))
+TOTAL_SPACES = len(SPACE_IDS)
 
 
-# 2. get_connection()
-#
-# 功能：取得 SQLite 資料庫連線。
-# 傳入參數：無。
-# 回傳：sqlite3.Connection 物件。
-#
-# 規則：
-# 統一連接 data/parking.db。
-# 使用完畢後必須關閉連線。
+def _initialize(connection):
+    """建立資料表及索引，保留既有歷史資料。"""
+    with connection:
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS parking_records (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                plate_number TEXT NOT NULL,
+                parking_space TEXT NOT NULL,
+                entry_time TEXT NOT NULL,
+                exit_time TEXT DEFAULT NULL,
+                CHECK (exit_time IS NULL OR exit_time >= entry_time)
+            )
+        """)
 
-# ========================================
-# 四、統一資料規則
-# ========================================
+        columns = {row[1] for row in connection.execute(
+            "PRAGMA table_info(parking_records)"
+        )}
 
-# 1. 每筆資料代表一次停車紀錄。
-# 2. id 由資料庫自動產生。
-# 3. 車牌使用英文大寫。
-# 4. 停車位編號固定 A01～A20。
-# 5. 時間格式：YYYY-MM-DD HH:MM:SS。
-# 6. 時間使用台灣時間。
-# 7. exit_time 為 NULL 代表尚未離場。
-# 8. 車輛進場時新增一筆紀錄。
-# 9. 車輛離場時更新原本紀錄的 exit_time。
-# 10. 不刪除歷史停車紀錄。
+        required = {"id", "plate_number", "parking_space",
+                    "entry_time", "exit_time"}
+
+        if not required.issubset(columns):
+            raise sqlite3.DatabaseError(
+                "資料庫欄位不符合共同規格，請先備份並確認資料庫版本；未刪除原始資料。"
+            )
+
+        # 防止同一車位被重複使用
+        connection.execute("""
+            CREATE UNIQUE INDEX IF NOT EXISTS uq_current_space
+            ON parking_records(parking_space)
+            WHERE exit_time IS NULL
+        """)
+
+        # 防止同一車輛重複進場
+        connection.execute("""
+            CREATE UNIQUE INDEX IF NOT EXISTS uq_current_plate
+            ON parking_records(UPPER(REPLACE(TRIM(plate_number), '-', '')))
+            WHERE exit_time IS NULL
+        """)
+
+
+def get_connection():
+    """取得已初始化的 SQLite 連線。"""
+    path = Path(DATABASE_PATH)
+    path.parent.mkdir(parents=True, exist_ok=True)
+
+    connection = sqlite3.connect(str(path), timeout=5)
+
+    try:
+        _initialize(connection)
+        return connection
+    except Exception:
+        connection.close()
+        raise
+
+
+def init_database():
+    """初始化共同資料庫，不會刪除既有紀錄。"""
+    connection = get_connection()
+    connection.close()
