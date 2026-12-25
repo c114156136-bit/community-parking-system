@@ -1,10 +1,10 @@
 # community-parking-system
-使用 Python、PyQt5、SQLite 與 Matplotlib 開發的社區停車管理系統，提供停車位管理、車輛進出、停車紀錄查詢及統計分析功能。
+使用 Python、PyQt6、SQLite 與 Matplotlib 開發的社區停車管理系統，提供停車位管理、車輛進出、停車紀錄查詢及統計分析功能。
 
 # 社區停車管理系統
 
 ## 一、專題介紹
-使用 Python、PyQt5、SQLite 與 Matplotlib 製作社區停車管理系統。
+使用 Python、PyQt6、SQLite 與 Matplotlib 製作社區停車管理系統。
 
 主要功能：
 1. 停車位管理
@@ -14,7 +14,7 @@
 
 ## 二、開發環境
 - Python：3.11
-- PyQt5：5.15.11
+- PyQt6：6.12.0
 - Matplotlib：3.9.2
 - 資料庫：SQLite
 - 開發工具：VS Code
