@@ -152,6 +152,7 @@ from datetime import date as CalendarDate
 from datetime import datetime, timedelta, timezone
 
 from matplotlib.figure import Figure
+from pathlib import Path
 from matplotlib.font_manager import FontProperties, fontManager
 from matplotlib.ticker import MaxNLocator
 
@@ -220,19 +221,28 @@ def create_statistics_chart(date=None) -> Figure:
     """回傳指定日期的進出場長條圖，由呼叫端嵌入介面。"""
     day = _date_string(date)
     stats = _read_statistics(day)
-    installed_fonts = {font.name for font in fontManager.ttflist}
-    preferred_fonts = ("Microsoft JhengHei", "Noto Sans CJK TC", "PingFang TC")
-    family = next((name for name in preferred_fonts if name in installed_fonts), "sans-serif")
-    font = FontProperties(family=family)
+    font_path = (
+            Path(__file__).resolve().parent
+            / "fonts"
+            / "NotoSansTC-VariableFont_wght.ttf"
+        )
+
+    if not font_path.is_file():
+            raise FileNotFoundError(f"找不到中文字型：{font_path}")
+
+    fontManager.addfont(str(font_path))
+    font = FontProperties(fname=str(font_path))
+
 
     figure = Figure(figsize=(6, 4), layout="constrained")
     axes = figure.subplots()
     counts = [stats["daily_entries"], stats["daily_exits"]]
     bars = axes.bar([0, 1], counts, color=["#2468aa", "#27816d"], width=0.55)
-    axes.set_xticks([0, 1], ["進場", "離場"], fontproperties=font)
-    axes.set_title(f"{day} 車輛進出場統計", fontproperties=font)
-    axes.set_ylabel("車輛數量", fontproperties=font)
+    axes.set_xticks([0, 1], ["進場", "離場"], fontproperties=font,fontsize=12)
+    axes.set_title(f"{day} 車輛進出場統計", fontproperties=font,fontsize=16)
+    axes.set_ylabel("車輛數量", fontproperties=font,fontsize=12)
     axes.yaxis.set_major_locator(MaxNLocator(integer=True))
+    axes.tick_params(axis="y", labelsize=11)
     axes.set_ylim(0, max(1, max(counts) * 1.25))
-    axes.bar_label(bars, padding=3)
+    axes.bar_label(bars, padding=3, fontsize=12)
     return figure
