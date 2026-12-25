@@ -27,7 +27,8 @@ from PyQt6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QFrame, QLabel, QPushButton,
     QVBoxLayout, QHBoxLayout, QGridLayout, QStackedWidget, QLineEdit,
     QComboBox, QTableWidget, QTableWidgetItem, QHeaderView, QMessageBox,
-    QSizePolicy, QAbstractItemView
+    QSizePolicy, QAbstractItemView,QListView
+
 )
 
 
@@ -202,9 +203,13 @@ class ParkingMainWindow(QMainWindow):
             font-size: 22px; font-weight: bold; color: #344e70;
         }}
         QLabel#sectionTitle {{
-            font-size: 16px; font-weight: bold; color: #344e70;
+            font-size: 20px; font-weight: bold; color: #344e70;
         }}
         QLabel#muted {{ color: {c['muted']}; }}
+        QLabel {{
+            color: #34465a;
+        }}
+
         QFrame#panel, QGroupBox {{
             background: white; border: 1px solid {c['border']};
             border-radius: 10px;
@@ -234,16 +239,60 @@ class ParkingMainWindow(QMainWindow):
             color: #aab4bf; background: #f5f6f8;
         }}
         QLineEdit, QComboBox {{
-            background: white; border: 1px solid #bac9da;
-            border-radius: 6px; padding: 8px; min-height: 20px;
+            background: white;
+            color: #34465a;
+            border: 1px solid #bac9da;
+            border-radius: 6px;
+            padding: 8px;
+            min-height: 20px;
             font-size: 13px;
         }}
+
+        QComboBox QAbstractItemView {{
+            background-color: #ffffff;
+            color: #34465a;
+            selection-background-color: #e5e7eb;
+            selection-color: #34465a;
+            border: none;
+            outline: none;
+        }}
+
+        QComboBox QAbstractItemView::item {{
+            background-color: #ffffff;
+            color: #34465a;
+            min-height: 28px;
+        }}
+
+        QComboBox QAbstractItemView::item:hover {{
+            background-color: #e5e7eb;
+            color: #34465a;
+        }}
+
+        QComboBox QAbstractItemView::item:selected {{
+            background-color: #e5e7eb;
+            color: #34465a;
+        }}
+
         QTableWidget {{
-            background: white; border: 1px solid {c['border']};
-            border-radius: 7px; gridline-color: #d9e2ec;
+            background-color: #ffffff;
+            color: #34465a;
+            alternate-background-color: #f4f7fb;
+            border: 1px solid {c['border']};
+            border-radius: 7px;
+            gridline-color: #d9e2ec;
             selection-background-color: #dceafa;
             selection-color: #34465a;
         }}
+
+        QTableWidget::item {{
+            color: #34465a;
+        }}
+
+        QTableWidget::item:selected {{
+            background-color: #dceafa;
+            color: #34465a;
+        }}
+
         QHeaderView::section {{
             background: #dceafa; color: #344e70; padding: 8px;
             border: none; border-right: 1px solid #c6d5e5;
@@ -357,7 +406,6 @@ class ParkingMainWindow(QMainWindow):
             QHeaderView.ResizeMode.Stretch
         )
         self.parking_table.setMinimumHeight(330)
-        self.parking_table.setMaximumHeight(390)
         self.parking_table.cellClicked.connect(self._on_parking_cell_clicked)
 
         for index, space in enumerate(PARKING_SPACES):
@@ -410,6 +458,8 @@ class ParkingMainWindow(QMainWindow):
         self.space_combo = QComboBox()
         self.space_combo.setObjectName("space_combo")
         self.space_combo.addItem("請選擇空車位", None)
+        self.space_combo.setView(QListView())
+
         form.addWidget(self.space_combo, 1, 1)
         panel_layout.addLayout(form)
 
@@ -624,14 +674,14 @@ class ParkingMainWindow(QMainWindow):
     # --------------------------------------------------------
 
     def _build_analysis_page(self):
-        page, layout = self._page_container("統計分析")
+        page, layout = self._page_container("每日車輛進出場統計")
 
         self.statistics_button = QPushButton("更新統計")
         self.statistics_button.setObjectName("pageButton")
         self.statistics_button.clicked.connect(self.refresh_analysis)
         layout.addWidget(self.statistics_button, alignment=Qt.AlignmentFlag.AlignRight)
 
-        chart_panel, chart_panel_layout = self._panel("每日車輛進出場統計")
+        chart_panel, chart_panel_layout = self._panel()
         self.chart_layout = QVBoxLayout()
         self.chart_status_label = QLabel("載入統計圖表中……")
         self.chart_status_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -707,12 +757,22 @@ class ParkingMainWindow(QMainWindow):
             from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
             figure = create_statistics_chart()
             canvas = FigureCanvasQTAgg(figure)
+
+            canvas.setSizePolicy(
+                QSizePolicy.Policy.Expanding,
+                QSizePolicy.Policy.Expanding
+            )
+
+            self.chart_layout.addWidget(canvas)
             self.chart_layout.addWidget(canvas)
         except Exception as exc:
             self.chart_status_label = QLabel(
                 f"統計圖表載入失敗：{exc}\n請確認組員 C 的圖表字型設定。"
             )
-            self.chart_status_label.setWordWrap(True)
+            self.chart_status_label.setStyleSheet(
+                "color: #c62828; background-color: #ffffff; "
+                "font-size: 15px; padding: 15px;"
+            )
             self.chart_status_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
             self.chart_layout.addWidget(self.chart_status_label)
 
