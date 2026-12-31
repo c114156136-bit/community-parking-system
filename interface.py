@@ -1,13 +1,13 @@
 # -*- coding: utf-8 -*-
 """
 社區停車管理系統｜組員 A：操作介面
-單檔版本：只需要此 interface.py 即可啟動介面。
+正式整合版本：透過 main.py 啟動完整系統，亦可直接執行 interface.py。
 
 安裝：
-    pip install PyQt6
+    pip install -r requirements.txt
 
 執行：
-    python interface.py
+    python main.py
 
 整合說明：
 - create_main_window() 會回傳 QMainWindow。
@@ -19,16 +19,18 @@
 
 import sys
 from datetime import datetime
-from config import TIMEZONE
+from config import (
+    TIMEZONE, TIME_FORMAT, WINDOW_TITLE, WINDOW_WIDTH, WINDOW_HEIGHT,
+    SPACE_IDS, TOTAL_SPACES, AVAILABLE, OCCUPIED,
+)
 
-from PyQt6.QtCore import Qt, QTimer
+from PyQt6.QtCore import Qt, QTimer, QDate
 from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QFrame, QLabel, QPushButton,
     QVBoxLayout, QHBoxLayout, QGridLayout, QStackedWidget, QLineEdit,
     QComboBox, QTableWidget, QTableWidgetItem, QHeaderView, QMessageBox,
-    QSizePolicy, QAbstractItemView,QListView
-
+    QSizePolicy, QAbstractItemView, QListView, QDateEdit
 )
 
 
@@ -45,11 +47,8 @@ from analysis import search_records, get_statistics, create_statistics_chart
 # 共用設定
 # ============================================================
 
-APP_TITLE = "社區停車管理系統"
-WINDOW_WIDTH = 1100
-WINDOW_HEIGHT = 700
-
-PARKING_SPACES = [f"A{i:02d}" for i in range(1, 21)]
+APP_TITLE = WINDOW_TITLE
+PARKING_SPACES = SPACE_IDS
 
 COLORS = {
     "sidebar": "#687f98",
@@ -83,17 +82,20 @@ class ParkingMainWindow(QMainWindow):
         self.filtered_records = []
 
         self._build_ui()
-        self.refresh_all()
+
+        # 與 B 的停車紀錄採相同台灣時區與秒級格式。
+        # 每次讀取實際時間，不自行累加秒數，避免累積誤差。
+        self.clock_timer = QTimer(self)
+        self.clock_timer.setTimerType(Qt.TimerType.PreciseTimer)
+        self.clock_timer.timeout.connect(self.update_clock)
+        self.update_clock()
+        self.clock_timer.start(200)
+
         self.search_records()
         self.switch_page(0)
-        self.update_clock()
-
-        self.clock_timer = QTimer(self)
-        self.clock_timer.timeout.connect(self.update_clock)
-        self.clock_timer.start(1000)
 
     def update_clock(self):
-        self.clock_label.setText(datetime.now(TIMEZONE).strftime("%Y-%m-%d  %H:%M:%S"))
+        self.clock_label.setText(datetime.now(TIMEZONE).strftime(TIME_FORMAT))
 
     # --------------------------------------------------------
     # 主視窗與導覽列
@@ -119,7 +121,8 @@ class ParkingMainWindow(QMainWindow):
         header_layout.addWidget(title)
         header_layout.addStretch()
 
-        self.clock_label = QLabel(datetime.now().strftime("%Y-%m-%d  %H:%M"))
+        self.clock_label = QLabel()
+        self.clock_label.setToolTip("台灣時間（UTC+8）")
         self.clock_label.setObjectName("clockLabel")
         header_layout.addWidget(self.clock_label)
         main_layout.addWidget(header)
@@ -218,12 +221,13 @@ class ParkingMainWindow(QMainWindow):
             font-size: 25px; font-weight: bold; color: #344e70;
         }}
         QLabel#statCaption {{ color: #667b91; font-size: 13px; }}
-        QPushButton#actionButton {{
+        QPushButton#actionButton, QPushButton#entry_button {{
             background: #779fce; color: white; border: none;
             border-radius: 8px; padding: 10px 18px;
             font-size: 14px; font-weight: bold;
         }}
-        QPushButton#actionButton:hover {{ background: #648bb9; }}
+        QPushButton#actionButton:hover, QPushButton#entry_button:hover {{ background: #648bb9; }}
+        QPushButton#entry_button:disabled {{ background: #aab4bf; color: #f5f6f8; }}
         QPushButton#exitButton {{
             background: #8290c5; color: white; border: none;
             border-radius: 8px; padding: 10px 18px;
@@ -238,7 +242,7 @@ class ParkingMainWindow(QMainWindow):
         QPushButton#pageButton:disabled {{
             color: #aab4bf; background: #f5f6f8;
         }}
-        QLineEdit, QComboBox {{
+        QLineEdit, QComboBox, QDateEdit {{
             background: white;
             color: #34465a;
             border: 1px solid #bac9da;
@@ -361,7 +365,7 @@ class ParkingMainWindow(QMainWindow):
         stats_row.addWidget(card)
 
         card, self.available_label = self._stat_card(
-            "剩餘車位", "20 格", "#e5f1e5"
+            "剩餘車位", f"{TOTAL_SPACES} 格", "#e5f1e5"
         )
         stats_row.addWidget(card)
 
@@ -466,7 +470,6 @@ class ParkingMainWindow(QMainWindow):
         button_row = QHBoxLayout()
         self.entry_button = QPushButton("車輛進場")
         self.entry_button.setObjectName("entry_button")
-        self.entry_button.setObjectName("actionButton")
         self.entry_button.clicked.connect(self.handle_vehicle_entry)
 
         self.exit_button = QPushButton("車輛離場")
@@ -504,12 +507,14 @@ class ParkingMainWindow(QMainWindow):
 
         try:
             result = vehicle_entry(plate, space)
+            self.update_clock()
             if result.get("success"):
                 self.plate_input.clear()
                 self.refresh_all()
                 self.search_records()
                 QMessageBox.information(self, "完成", result.get("message", "進場成功"))
             else:
+                self.refresh_all()
                 QMessageBox.warning(self, "無法進場", result.get("message", "進場失敗"))
         except Exception as exc:
             QMessageBox.critical(self, "進場錯誤", str(exc))
@@ -523,6 +528,7 @@ class ParkingMainWindow(QMainWindow):
 
         try:
             result = vehicle_exit(plate)
+            self.update_clock()
             if result.get("success"):
                 self.plate_input.clear()
                 self.refresh_all()
@@ -547,6 +553,7 @@ class ParkingMainWindow(QMainWindow):
         self.search_button = QPushButton("查詢")
         self.search_button.setObjectName("actionButton")
         self.search_button.clicked.connect(self.search_records)
+        self.search_input.returnPressed.connect(self.search_records)
         search_row.addWidget(self.search_button)
 
         reset_button = QPushButton("顯示全部")
@@ -574,7 +581,7 @@ class ParkingMainWindow(QMainWindow):
         self.prev_page_button.setObjectName("pageButton")
         self.prev_page_button.clicked.connect(self.previous_records_page)
 
-        self.page_info_label = QLabel("第 1 / 3 頁")
+        self.page_info_label = QLabel("第 1 / 1 頁　共 0 筆")
         self.page_info_label.setObjectName("muted")
 
         self.next_page_button = QPushButton("下一頁")
@@ -670,16 +677,30 @@ class ParkingMainWindow(QMainWindow):
         table.setMinimumHeight(330)
 
     # --------------------------------------------------------
-    # 統計分析頁：只預留位置，交由組員 C 完成
+    # 統計分析頁：嵌入組員 C 的正式統計圖表
     # --------------------------------------------------------
 
     def _build_analysis_page(self):
         page, layout = self._page_container("每日車輛進出場統計")
 
+        controls = QHBoxLayout()
+        controls.addWidget(QLabel("統計日期："))
+        today = datetime.now(TIMEZONE).date()
+        self.statistics_date = QDateEdit(QDate(today.year, today.month, today.day))
+        self.statistics_date.setDisplayFormat("yyyy-MM-dd")
+        self.statistics_date.setCalendarPopup(True)
+        controls.addWidget(self.statistics_date)
+        today_button = QPushButton("今天")
+        today_button.setObjectName("pageButton")
+        today_button.clicked.connect(self.show_today_statistics)
+        controls.addWidget(today_button)
+        controls.addStretch()
+
         self.statistics_button = QPushButton("更新統計")
         self.statistics_button.setObjectName("pageButton")
         self.statistics_button.clicked.connect(self.refresh_analysis)
-        layout.addWidget(self.statistics_button, alignment=Qt.AlignmentFlag.AlignRight)
+        controls.addWidget(self.statistics_button)
+        layout.addLayout(controls)
 
         chart_panel, chart_panel_layout = self._panel()
         self.chart_layout = QVBoxLayout()
@@ -691,7 +712,16 @@ class ParkingMainWindow(QMainWindow):
         self.chart_layout.addWidget(self.chart_status_label)
         chart_panel_layout.addLayout(self.chart_layout)
         layout.addWidget(chart_panel, 1)
+        self.statistics_date.dateChanged.connect(self.refresh_analysis)
         return page
+
+    def show_today_statistics(self):
+        today = datetime.now(TIMEZONE).date()
+        target = QDate(today.year, today.month, today.day)
+        if target == self.statistics_date.date():
+            self.refresh_analysis()
+        else:
+            self.statistics_date.setDate(target)
 
     # --------------------------------------------------------
     # 介面更新與頁面切換
@@ -719,7 +749,7 @@ class ParkingMainWindow(QMainWindow):
             for index, space in enumerate(PARKING_SPACES):
                 row, col = divmod(index, 5)
                 item = self.parking_table.item(row, col)
-                is_occupied = states.get(space) == "occupied"
+                is_occupied = states.get(space) == OCCUPIED
                 item.setText(f"{space}\n使用中" if is_occupied else f"{space}\n空位")
                 item.setBackground(
                     QColor(COLORS["occupied_light"] if is_occupied else COLORS["empty_light"])
@@ -733,15 +763,21 @@ class ParkingMainWindow(QMainWindow):
             current_space = self.space_combo.currentData()
             self.space_combo.blockSignals(True)
             self.space_combo.clear()
-            self.space_combo.addItem("請選擇空車位", None)
-            for space in PARKING_SPACES:
-                if states.get(space) == "available":
-                    self.space_combo.addItem(space, space)
+            available_spaces = [
+                space for space in PARKING_SPACES if states.get(space) == AVAILABLE
+            ]
+            self.space_combo.addItem(
+                "請選擇空車位" if available_spaces else "停車場已滿", None
+            )
+            for space in available_spaces:
+                self.space_combo.addItem(space, space)
             if current_space:
                 index = self.space_combo.findData(current_space)
                 if index >= 0:
                     self.space_combo.setCurrentIndex(index)
             self.space_combo.blockSignals(False)
+            self.entry_button.setEnabled(bool(available_spaces))
+            self.space_combo.setEnabled(bool(available_spaces))
 
         except Exception as exc:
             QMessageBox.critical(self, "資料更新失敗", str(exc))
@@ -755,7 +791,8 @@ class ParkingMainWindow(QMainWindow):
 
         try:
             from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
-            figure = create_statistics_chart()
+            day = self.statistics_date.date().toString("yyyy-MM-dd")
+            figure = create_statistics_chart(day)
             canvas = FigureCanvasQTAgg(figure)
 
             canvas.setSizePolicy(
@@ -763,7 +800,6 @@ class ParkingMainWindow(QMainWindow):
                 QSizePolicy.Policy.Expanding
             )
 
-            self.chart_layout.addWidget(canvas)
             self.chart_layout.addWidget(canvas)
         except Exception as exc:
             self.chart_status_label = QLabel(
@@ -783,18 +819,13 @@ class ParkingMainWindow(QMainWindow):
             button.style().unpolish(button)
             button.style().polish(button)
 
-        if index == 2:
+        if index in (0, 1):
+            self.refresh_all()
+        elif index == 2:
             self.search_records()
         elif index == 3:
             self.refresh_analysis()
-
-    def mousePressEvent(self, event):
-        """點選首頁車位格時顯示該格狀態。"""
-        super().mousePressEvent(event)
-
-
-# QColor 獨立別名，讓 refresh_all 的狀態色設定清楚易讀
-from PyQt6.QtGui import QColor as QtGuiColor
+        self.update_clock()
 
 
 def create_main_window():
